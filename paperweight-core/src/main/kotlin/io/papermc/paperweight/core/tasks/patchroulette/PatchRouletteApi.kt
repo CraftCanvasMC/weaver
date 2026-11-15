@@ -39,12 +39,12 @@ class PatchRouletteApi(
     private val client: HttpClient,
     private val endpoint: String,
     private val minecraftVersion: String,
-    private val accessTokenProvider: AccessTokenProvider,
+    private val authorizationProvider: AuthorizationProvider,
 ) {
-    interface AccessTokenProvider {
-        fun accessToken(): String
+    interface AuthorizationProvider {
+        fun authorization(): String
 
-        fun tokenForRetry(rejected: String): String
+        fun authorizationForRetry(rejected: String): String?
     }
 
     companion object {
@@ -101,11 +101,13 @@ class PatchRouletteApi(
     }
 
     private fun send(request: HttpRequest.Builder): String {
-        var accessToken = accessTokenProvider.accessToken()
-        var response = execute(request, accessToken)
+        val authorization = authorizationProvider.authorization()
+        var response = execute(request, authorization)
         if (response.statusCode() == 401) {
-            accessToken = accessTokenProvider.tokenForRetry(accessToken)
-            response = execute(request, accessToken)
+            val retry = authorizationProvider.authorizationForRetry(authorization)
+            if (retry != null) {
+                response = execute(request, retry)
+            }
         }
         if (response.statusCode() !in 200..299) {
             throw PaperweightException("Response status code: ${response.statusCode()}, body: ${response.body()}")
@@ -113,10 +115,10 @@ class PatchRouletteApi(
         return response.body()
     }
 
-    private fun execute(request: HttpRequest.Builder, accessToken: String): HttpResponse<String> {
+    private fun execute(request: HttpRequest.Builder, authorization: String): HttpResponse<String> {
         val authenticated = request
             .timeout(Duration.ofSeconds(30))
-            .setHeader("Authorization", "Bearer $accessToken")
+            .setHeader("Authorization", authorization)
             .build()
         return try {
             client.send(authenticated, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
