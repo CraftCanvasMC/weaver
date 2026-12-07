@@ -178,7 +178,8 @@ abstract class ApplyFilePatches : BaseTask() {
         val git = Git(outputPath)
         val canApply = patchFiles.any { patch ->
             val result = git("apply", "--check", patch.absolutePathString()).getText(ignoreErr = true)
-            result.contains("error: corrupt patch at line")
+            // best effort, worst case the failure will move down to the diffpatch apply
+            result.contains("error: corrupt patch at")
         }
         return !canApply
     }
